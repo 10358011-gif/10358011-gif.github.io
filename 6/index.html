@@ -230,7 +230,7 @@
           <div class="field">
             <label for="phone">電話</label>
             <input id="phone" name="phone" type="tel" autocomplete="tel"
-              pattern="[0-9+()\- ]{7,25}" maxlength="25" required>
+              pattern="[0-9+\(\)\x2d ]{7,25}" maxlength="25" required>
           </div>
           <div class="field full">
             <label for="email">Email</label>
@@ -284,7 +284,7 @@
       const selectionText = document.querySelector("#selection");
       const confirmButton = document.querySelector("#confirm");
       const status = document.querySelector("#status");
-      const gasRunner = typeof google !== "undefined" && google.script && google.script.run;
+      const GAS_API_URL = "https://script.google.com/macros/s/AKfycbxVZu-5tgZcNug0D28NAMFfByc8Cl2yQFoCs34b9SWM6dw2ybKP1RgBWyd9vS3U6dm72g/exec";
       const state = { customer: null, weekStart: getMonday(new Date()), selection: null, busy: false };
 
       function dateKey(date) {
@@ -326,14 +326,98 @@
         showStatus(error && error.message ? error.message : "操作失敗，請稍後再試。", "error");
       }
 
-      function callGas(method, value, onSuccess) {
-        if (!gasRunner) {
-          fail(new Error("請透過已部署的 Google Apps Script 網頁應用程式開啟此頁面。"));
-          return;
+      function getApiUrl() {
+        if (!GAS_API_URL.startsWith("https://script.google.com/macros/s/") ||
+            !GAS_API_URL.endsWith("/exec")) {
+          fail(new Error("尚未設定 GAS 網址，請在 index.html 中填入網頁應用程式網址。"));
+          return null;
         }
-        google.script.run
-          .withSuccessHandler(onSuccess)
-          .withFailureHandler(fail)[method](value);
+        return GAS_API_URL;
+      }
+
+      function loadAvailability(weekStart, onSuccess) {
+        const apiUrl = getApiUrl();
+        if (!apiUrl) return;
+        const callbackName = "bookingCallback_" + Date.now() + "_" +
+          Math.random().toString(36).slice(2);
+        const script = document.createElement("script");
+        const endpoint = new URL(apiUrl);
+        endpoint.searchParams.set("action", "getWeekAvailability");
+        endpoint.searchParams.set("weekStart", weekStart);
+        endpoint.searchParams.set("callback", callbackName);
+        endpoint.searchParams.set("_", String(Date.now()));
+
+        const cleanup = () => {
+          clearTimeout(timeout);
+          delete window[callbackName];
+          script.remove();
+        };
+        const timeout = setTimeout(() => {
+          cleanup();
+          fail(new Error("無法連線到預約服務，請確認 GAS 網址與部署權限。"));
+        }, 15000);
+
+        window[callbackName] = response => {
+          cleanup();
+          if (!response || response.error) {
+            fail(new Error(response && response.error
+              ? response.error : "預約服務回傳了無效資料。"));
+            return;
+          }
+          onSuccess(response.value);
+        };
+        script.onerror = () => {
+          cleanup();
+          fail(new Error("無法載入預約時段，請確認 GAS 部署網址。"));
+        };
+        script.src = endpoint.toString();
+        document.head.append(script);
+      }
+
+      function submitBooking(booking, onSuccess) {
+        const apiUrl = getApiUrl();
+        if (!apiUrl) return;
+
+        const frame = document.createElement("iframe");
+        const form = document.createElement("form");
+        const frameName = "appointment_" + Date.now();
+        frame.name = frameName;
+        frame.title = "預約資料送出";
+        frame.hidden = true;
+        form.method = "post";
+        form.action = apiUrl;
+        form.target = frameName;
+        form.hidden = true;
+
+        Object.entries(booking).forEach(([key, value]) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = key;
+          input.value = value;
+          form.append(input);
+        });
+
+        let timeout;
+        const cleanup = () => {
+          clearTimeout(timeout);
+          window.removeEventListener("message", handleMessage);
+          form.remove();
+          frame.remove();
+        };
+        const handleMessage = event => {
+          if (event.source !== frame.contentWindow ||
+              !event.data || event.data.type !== "appointment-result") return;
+          cleanup();
+          onSuccess(event.data.result);
+        };
+        window.addEventListener("message", handleMessage);
+        timeout = setTimeout(() => {
+          cleanup();
+          fail(new Error("預約服務逾時，請重新整理頁面並確認預約狀態。"));
+        }, 30000);
+
+        document.body.append(frame, form);
+        form.submit();
       }
 
       function loadWeek(completionMessage, completionKind) {
@@ -342,7 +426,7 @@
         selectionText.textContent = "請點選一個白色時段。";
         showStatus("正在載入時段…");
         setBusy(true);
-        callGas("getWeekAvailability", dateKey(state.weekStart), data => {
+        loadAvailability(dateKey(state.weekStart), data => {
           if (renderWeek(data) && completionMessage) {
             showStatus(completionMessage, completionKind);
           }
@@ -455,14 +539,15 @@
         if (!state.customer || !state.selection || state.busy) return;
         showStatus("正在確認預約…");
         setBusy(true);
-        callGas("bookAppointment", {
+        submitBooking({
           ...state.customer,
           ...state.selection
         }, result => {
           setBusy(false);
           state.selection = null;
           if (!result || !result.success) {
-            fail(new Error("預約未完成，請重新選擇時段。"));
+            fail(new Error(result && result.message
+              ? result.message : "預約未完成，請重新選擇時段。"));
             return;
           }
           confirmButton.disabled = true;

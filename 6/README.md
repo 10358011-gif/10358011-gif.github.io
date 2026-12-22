@@ -1,11 +1,30 @@
-# 線上預約系統（Google Apps Script）
+# 線上預約系統：GitHub Pages + Google Apps Script
 
-## 部署方式
+GitHub Pages 負責顯示網頁，Google Apps Script（GAS）負責讀取時段、儲存預約及寄送通知。訪客使用 GitHub Pages 網址；不需要開啟 GAS 網頁應用程式的網址。
 
-1. 在 [Google Apps Script](https://script.google.com/) 建立新專案，將 `Code.gs` 貼入指令碼檔。
-2. 新增 HTML 檔案並命名為 `index`，將 `index.htm` 的完整內容貼入。Apps Script HTML Service 需要 HTML 檔名；此資料夾保留 `index.htm` 作為前端原始檔。
+## 1. 部署 GAS 後端
+
+1. 到 [Google Apps Script](https://script.google.com/) 建立新專案。
+2. 將本資料夾的 `Code.gs` 貼入專案的指令碼檔並儲存。這個 GAS 專案不需要建立 HTML 檔。
 3. 將專案時區設為 `Asia/Taipei`。
-4. 部署為「網頁應用程式」，選擇「以我執行」，並設定預約者可存取的權限。
-5. 首次使用時，系統會在專案擁有者的 Google Drive 自動建立「線上預約資料」試算表；首次寄信時需授權存取試算表及寄送 Email。
+4. 在函式選單選取 `setupBookingSystem`，按「執行」，並以專案擁有者身分授權試算表及寄信權限。系統會在擁有者的 Google Drive 建立「線上預約資料」試算表。
+5. 按「部署」→「新增部署作業」→ 選取「網頁應用程式」；執行身分選「我」，存取權選「所有人」，然後部署。
+6. 複製部署完成後顯示、結尾為 `/exec` 的網頁應用程式網址。
 
-管理者通知寄至 `10358011@gm.ptivs.tn.edu.tw`。每週一至週日每天有早上、下午、晚上三個時段；時段時間與台灣時區設定可在 `Code.gs` 的 `TIME_SLOTS` 和 `TIME_ZONE` 調整。
+## 2. 設定前端並發布
+
+1. 開啟 `index.html`，找到 `GAS_API_URL`，將右側文字替換為剛才複製的 GAS 網址，例如：
+
+   ```js
+   const GAS_API_URL = "https://script.google.com/macros/s/部署識別碼/exec";
+   ```
+
+2. 將 `6/index.html` 和 `6/Code.gs` 的變更提交並推送到 GitHub。
+3. 在 GitHub 專案的 **Settings → Pages**，確認 Pages 已從包含 `6` 資料夾的分支發布。
+4. 開啟 `https://10358011-gif.github.io/6/` 使用預約系統。
+
+若修改了 GAS 程式，請在 GAS 的「部署」→「管理部署作業」編輯現有部署，選取新版並重新部署。使用者仍可使用原本的 GitHub Pages 網址。
+
+## 預約設定
+
+管理者通知寄至 `10358011@gm.ptivs.tn.edu.tw`。每週一至週日每天有早上、下午、晚上三個時段；時間可在 `Code.gs` 的 `TIME_SLOTS` 調整。預約資料以表單 POST 傳送，不會放在網址列。

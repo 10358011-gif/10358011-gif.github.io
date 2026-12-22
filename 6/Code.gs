@@ -9,9 +9,61 @@ const TIME_SLOTS = {
   evening: { label: "晚上", hours: "18:00–21:00", startHour: 18 }
 };
 
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile("index")
-    .setTitle("線上預約");
+function doGet(e) {
+  const parameters = e && e.parameter;
+  if (!parameters || parameters.action !== "getWeekAvailability") {
+    return ContentService.createTextOutput("Appointment API is ready.")
+      .setMimeType(ContentService.MimeType.TEXT);
+  }
+  return handleAvailabilityRequest_(parameters);
+}
+
+function doPost(e) {
+  let result;
+  try {
+    const parameters = e && e.parameter ? e.parameter : {};
+    result = bookAppointment(parameters);
+  } catch (error) {
+    result = {
+      success: false,
+      message: error && error.message ? error.message : "預約失敗，請稍後再試。"
+    };
+  }
+
+  const message = JSON.stringify({ type: "appointment-result", result: result })
+    .replace(/</g, "\\u003c");
+  return HtmlService.createHtmlOutput(
+    "<!doctype html><meta charset=\"utf-8\"><script>" +
+    "window.parent.postMessage(" + message + ", \"*\");" +
+    "</script>"
+  ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function setupBookingSystem() {
+  getBookingSheet_();
+  MailApp.getRemainingDailyQuota();
+  return "預約資料表已建立，並已完成試算表及寄信權限授權。";
+}
+
+function handleAvailabilityRequest_(parameters) {
+  const callback = parameters.callback || "";
+  if (!/^bookingCallback_[A-Za-z0-9_]+$/.test(callback)) {
+    return ContentService.createTextOutput("Invalid callback")
+      .setMimeType(ContentService.MimeType.TEXT);
+  }
+
+  let response;
+  try {
+    response = { value: getWeekAvailability(parameters.weekStart) };
+  } catch (error) {
+    response = {
+      error: error && error.message ? error.message : "無法讀取預約時段。"
+    };
+  }
+
+  return ContentService.createTextOutput(
+    callback + "(" + JSON.stringify(response) + ");"
+  ).setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
 function getWeekAvailability(weekStart) {
