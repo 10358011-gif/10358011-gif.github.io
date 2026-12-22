@@ -3,11 +3,18 @@ const BOOKING_SHEET_NAME = "預約紀錄";
 const BOOKING_SPREADSHEET_PROPERTY = "BOOKING_SPREADSHEET_ID";
 const TIME_ZONE = "Asia/Taipei";
 
-const TIME_SLOTS = {
-  morning: { label: "早上", hours: "09:00–12:00", startHour: 9 },
-  afternoon: { label: "下午", hours: "13:00–17:00", startHour: 13 },
-  evening: { label: "晚上", hours: "18:00–21:00", startHour: 18 }
-};
+const BOOKING_START_HOURS = [10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const TIME_SLOTS = {};
+
+BOOKING_START_HOURS.forEach(function (hour) {
+  const start = String(hour).padStart(2, "0") + ":00";
+  const end = String(hour + 1).padStart(2, "0") + ":00";
+  TIME_SLOTS[start] = {
+    label: start + "–" + end,
+    hours: "1 小時",
+    startTime: start
+  };
+});
 
 function doGet(e) {
   const parameters = e && e.parameter;
@@ -83,7 +90,7 @@ function getWeekAvailability(weekStart) {
       const date = addDays_(weekStart, offset);
       const slots = Object.keys(TIME_SLOTS).map(function (key) {
         const slot = TIME_SLOTS[key];
-        const start = date + " " + String(slot.startHour).padStart(2, "0") + ":00";
+        const start = date + " " + slot.startTime;
         const status = start <= now
           ? "past"
           : booked[date + "|" + key] ? "booked" : "available";
@@ -111,8 +118,7 @@ function bookAppointment(booking) {
   let reservation;
   try {
     const now = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd HH:mm");
-    const start = details.date + " " +
-      String(TIME_SLOTS[details.slot].startHour).padStart(2, "0") + ":00";
+    const start = details.date + " " + TIME_SLOTS[details.slot].startTime;
     if (start <= now) {
       throw new Error("這個時段已過期，請重新選擇。");
     }

@@ -34,4 +34,4 @@ GitHub Pages 負責顯示網頁，Google Apps Script（GAS）負責讀取時段�
 
 ## 預約設定
 
-管理者通知寄至 `10358011@gm.ptivs.tn.edu.tw`。每週一至週日每天有早上、下午、晚上三個時段；時間可在 `Code.gs` 的 `TIME_SLOTS` 調整。預約資料以表單 POST 傳送，不會放在網址列。
+管理者通知寄至 `10358011@gm.ptivs.tn.edu.tw`。每天提供 11 個一小時時段：10:00–12:00、13:00–22:00；12:00–13:00 午休不開放。時段可在 `Code.gs` 的 `BOOKING_START_HOURS` 調整。預約資料以表單 POST 傳送，不會放在網址列。
