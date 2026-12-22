@@ -157,29 +157,21 @@
     .day-title { margin: 0 0 10px; text-align: center; }
     .day-title strong { display: block; font-size: 0.92rem; }
     .day-title span { color: var(--muted); font-size: 0.74rem; }
-    .slot-list { display: grid; gap: 7px; }
-    .slot {
-      display: grid;
+    .slot-select {
       width: 100%;
-      min-height: 59px;
-      align-content: center;
-      gap: 1px;
+      min-height: 44px;
       border: 1px solid #dce2ea;
       border-radius: 9px;
-      padding: 5px 3px;
+      padding: 8px 7px;
       background: #fff;
       color: var(--ink);
-      text-align: center;
+      font-size: 0.8rem;
       transition: border-color 120ms ease, background 120ms ease;
     }
-    .slot strong { font-size: 0.78rem; }
-    .slot small { color: var(--muted); font-size: 0.63rem; white-space: nowrap; }
-    .slot.available:hover { border-color: var(--green); }
-    .slot.booked { border-color: #efb8be; background: #f9dfe2; color: #a52c39; cursor: not-allowed; }
-    .slot.booked small, .slot.past small { color: inherit; opacity: 0.78; }
-    .slot.past { border-color: #d7d9de; background: var(--gray); color: #737985; cursor: not-allowed; }
-    .slot.selected { border-color: #60b992; background: #d8f4e8; color: #116c4b; }
-    .slot:disabled { opacity: 1; }
+    .slot-select:focus { border-color: var(--blue); }
+    .slot-select.selected { border-color: #60b992; background: #d8f4e8; color: #116c4b; }
+    .slot-select option.status-booked { background: #f9dfe2; color: #a52c39; }
+    .slot-select option.status-past { background: var(--gray); color: #737985; }
 
     .selection {
       min-height: 1.5em;
@@ -205,7 +197,7 @@
       .field.full { grid-column: auto; }
       .week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .day-card { padding: 10px; }
-      .slot { min-height: 55px; }
+      .slot-select { font-size: 0.76rem; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition-duration: 0.01ms !important; }
@@ -267,7 +259,7 @@
         <span class="legend-item"><i class="swatch selected"></i>準備預約</span>
       </div>
       <div class="week-grid" id="week-grid" aria-live="polite"></div>
-      <p class="selection" id="selection">請點選一個白色時段。</p>
+      <p class="selection" id="selection">請從日期下拉選單選擇一個時段。</p>
       <button class="primary confirm" id="confirm" type="button" disabled>確認預約</button>
       <p class="status" id="status" role="status" aria-live="polite"></p>
     </section>
@@ -458,28 +450,26 @@
           title.append(dayName, dayNumber);
           card.append(title);
 
-          const slots = document.createElement("div");
-          slots.className = "slot-list";
+          const slotSelect = document.createElement("select");
+          slotSelect.className = "slot-select";
+          slotSelect.setAttribute("aria-label", formatDate(date, {
+            month: "numeric", day: "numeric", weekday: "long"
+          }) + "預約時段");
+          const placeholder = document.createElement("option");
+          placeholder.value = "";
+          placeholder.textContent = "選擇時段";
+          placeholder.selected = true;
+          slotSelect.append(placeholder);
           day.slots.forEach(slot => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "slot " + slot.status;
-            button.disabled = slot.status !== "available";
-            button.setAttribute("aria-label", formatDate(date, {
-              month: "numeric", day: "numeric", weekday: "long"
-            }) + " " + slot.label + " " + slot.hours + " " + statusLabel(slot.status));
-            const label = document.createElement("strong");
-            label.textContent = slot.label + (slot.status === "booked" ? " · 已預約" :
-              slot.status === "past" ? " · 已過期" : "");
-            const hours = document.createElement("small");
-            hours.textContent = slot.hours;
-            button.append(label, hours);
-            if (slot.status === "available") {
-              button.addEventListener("click", () => selectSlot(day.date, slot, button));
-            }
-            slots.append(button);
+            const option = document.createElement("option");
+            option.value = slot.key;
+            option.textContent = slot.label + " · " + statusLabel(slot.status);
+            option.disabled = slot.status !== "available";
+            if (slot.status !== "available") option.className = "status-" + slot.status;
+            slotSelect.append(option);
           });
-          card.append(slots);
+          slotSelect.addEventListener("change", () => selectSlot(day.date, day.slots, slotSelect));
+          card.append(slotSelect);
           weekGrid.append(card);
         });
         showStatus("");
@@ -492,16 +482,25 @@
         return "可預約";
       }
 
-      function selectSlot(date, slot, button) {
-        const previous = weekGrid.querySelector(".slot.selected");
-        if (previous) {
+      function selectSlot(date, slots, select) {
+        const previous = weekGrid.querySelector(".slot-select.selected");
+        if (previous && previous !== select) {
           previous.classList.remove("selected");
-          previous.setAttribute("aria-pressed", "false");
+          previous.selectedIndex = 0;
         }
-        button.classList.add("selected");
-        button.setAttribute("aria-pressed", "true");
+        if (!select.value) {
+          select.classList.remove("selected");
+          state.selection = null;
+          selectionText.textContent = "請從日期下拉選單選擇一個時段。";
+          confirmButton.disabled = true;
+          showStatus("");
+          return;
+        }
+        const slot = slots.find(item => item.key === select.value);
+        if (!slot || slot.status !== "available") return;
+        select.classList.add("selected");
         state.selection = { date: date, slot: slot.key };
-        selectionText.textContent = "已選擇 " + date + "・" + slot.label + "（" + slot.hours + "）";
+        selectionText.textContent = "已選擇 " + date + "・" + slot.label;
         confirmButton.disabled = state.busy;
         showStatus("");
       }
